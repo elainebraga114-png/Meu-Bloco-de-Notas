@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meu Bloco de Notas</title>
+<style>
+:root{--bg:#f4f6fa;--panel:#fff;--ink:#202636;--muted:#697386;--line:#e2e6ee;--accent:#5267c9;--soft:#eef0ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Arial,sans-serif}
+header{background:var(--panel);border-bottom:1px solid var(--line);padding:18px 24px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:21px;margin:0}header p{margin:3px 0 0;color:var(--muted);font-size:13px}
+button,.btn{border:1px solid var(--line);background:white;color:var(--ink);border-radius:8px;padding:9px 12px;cursor:pointer;font-size:13px}
+button.primary{background:var(--accent);color:white;border-color:var(--accent)}button:hover{filter:brightness(.97)}
+main{max-width:1200px;margin:22px auto;padding:0 16px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:15px;min-width:0}
+h2{font-size:15px;margin:0 0 12px}.muted{color:var(--muted);font-size:12px}
+#categories{display:flex;flex-direction:column;gap:5px}.cat{display:flex;justify-content:space-between;text-align:left;width:100%;border-color:transparent}.cat.active{background:var(--soft);color:var(--accent);font-weight:bold}
+input,select,textarea{font:inherit;color:var(--ink);background:white;border:1px solid var(--line);border-radius:8px;padding:10px;width:100%}
+input:focus,select:focus,[contenteditable]:focus{outline:2px solid #c8cffd;border-color:var(--accent)}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.tools input{flex:1;min-width:170px}
+#notes{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}.note{width:100%;text-align:left}.note.active{border-color:var(--accent);background:var(--soft)}.note strong{display:block}.note small{color:var(--muted)}
+#editor{border-top:1px solid var(--line);padding-top:14px;display:none}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:9px 0}.row>*{flex:1}.row button{flex:0 0 auto}
+#body{min-height:300px;border:1px solid var(--line);border-radius:8px;padding:13px;background:white;overflow-wrap:anywhere;line-height:1.6}
+#body:empty:before{content:attr(data-placeholder);color:#929aaa}#body img{max-width:100%;height:auto;border-radius:7px}
+.status{font-size:12px;color:var(--muted)}.danger{color:#b42318}.hidden{display:none!important}
+footer{max-width:1200px;margin:0 auto 24px;padding:0 16px;color:var(--muted);font-size:12px}
+@media(max-width:700px){main{grid-template-columns:1fr}#categories{flex-direction:row;flex-wrap:wrap}.cat{width:auto}}
+</style></head>
+<body>
+<header><div><h1>📝 Meu Bloco de Notas</h1><p>Suas ideias e informações organizadas por categoria</p></div><div class="row" style="margin:0"><button id="export">Exportar backup</button><button id="importBtn">Importar backup</button><input id="importFile" type="file" accept=".json,application/json" hidden></div></header>
+<main>
+<aside class="panel"><h2>Categorias</h2><div id="categories"></div><div class="row"><button id="addCat" class="primary">＋ Nova categoria</button></div><p class="muted">Crie categorias para separar seus assuntos.</p></aside>
+<section class="panel">
+<div class="tools"><input id="search" placeholder="Pesquisar nas anotações..."><button id="newNote" class="primary">＋ Nova anotação</button></div>
+<div id="notes"></div><div id="empty" class="muted" style="padding:20px;text-align:center">Escolha uma categoria ou crie uma anotação.</div>
+<div id="editor">
+<input id="title" placeholder="Título da anotação" style="font-weight:bold;font-size:17px">
+<div class="row"><select id="noteCat" aria-label="Categoria"></select><button id="imageBtn">🖼 Inserir imagem</button><input id="images" type="file" accept="image/*" multiple hidden><button id="delete" class="danger">Excluir</button></div>
+<p class="muted">Você pode digitar, colar texto ou colar uma imagem com Ctrl + V.</p>
+<div id="body" contenteditable="true" data-placeholder="Comece a escrever aqui..."></div>
+<div class="row"><span id="date" class="status"></span><span id="status" class="status" style="text-align:right">Salvamento automático ativado</span><button id="close">Fechar</button></div>
+</div></section></main>
+<footer>As anotações ficam salvas neste navegador e neste dispositivo. Exporte backups regularmente. Não use para informações sigilosas.</footer>
+<script>
+(()=>{
+const $=id=>document.getElementById(id),KEY='meu-bloco-notas-v2';
+let db={categories:['Geral','Trabalho','Pessoal','Estudos'],notes:[]},activeCat='Geral',current=null,query='',saveTimer;
+try{let x=JSON.parse(localStorage.getItem(KEY));if(x&&Array.isArray(x.categories)&&Array.isArray(x.notes))db=x}catch(e){}
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function save(){ $('status').textContent='Salvando...';clearTimeout(saveTimer);saveTimer=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(db));$('status').textContent='✓ Salvo automaticamente'}catch(e){$('status').textContent='Armazenamento cheio: exporte o backup e reduza imagens.'}},250)}
+function render(){renderCats();renderNotes();$('empty').classList.toggle('hidden',!!current);$('editor').style.display=current?'block':'none';}
+function renderCats(){$('categories').innerHTML=db.categories.map(c=>`<button class="cat ${c===activeCat?'active':''}" data-cat="${esc(c)}"><span>${esc(c)}</span><span>${db.notes.filter(n=>n.category===c).length}</span></button>`).join('');document.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{activeCat=b.dataset.cat;current=null;render()});$('noteCat').innerHTML=db.categories.map(c=>`<option>${esc(c)}</option>`).join('')}
+function renderNotes(){let ns=db.notes.filter(n=>n.category===activeCat&&(!query||(n.title+' '+n.html.replace(/<[^>]*>/g,' ')).toLowerCase().includes(query)));$('notes').innerHTML=ns.map(n=>`<button class="note ${n.id===current?'active':''}" data-note="${n.id}"><strong>${esc(n.title||'Sem título')}</strong><small>${new Date(n.updated).toLocaleString('pt-BR')}</small></button>`).join('');$('empty').textContent=ns.length?'':'Nenhuma anotação encontrada nesta categoria.';document.querySelectorAll('[data-note]').forEach(b=>b.onclick=()=>open(b.dataset.note))}
+function open(id){let n=db.notes.find(n=>n.id===id);if(!n)return;current=id;$('title').value=n.title;$('body').innerHTML=n.html;$('noteCat').value=n.category;$('date').textContent='Última alteração: '+new Date(n.updated).toLocaleString('pt-BR');render()}
+function create(){let n={id:uid(),title:'',html:'',category:activeCat,updated:new Date().toISOString()};db.notes.unshift(n);current=n.id;save();render();$('title').focus()}
+function update(){let n=db.notes.find(n=>n.id===current);if(!n)return;n.title=$('title').value;n.html=$('body').innerHTML;n.category=$('noteCat').value;n.updated=new Date().toISOString();activeCat=n.category;$('date').textContent='Última alteração: '+new Date(n.updated).toLocaleString('pt-BR');save();renderCats();renderNotes()}
+$('addCat').onclick=()=>{let c=prompt('Nome da categoria:');if(c&&c.trim()&&!db.categories.includes(c.trim())){db.categories.push(c.trim());activeCat=c.trim();save();render()}};
+$('newNote').onclick=create;$('search').oninput=e=>{query=e.target.value.toLowerCase();renderNotes()};
+$('title').oninput=update;$('body').oninput=update;$('noteCat').onchange=update;
+$('close').onclick=()=>{current=null;render()};
+$('delete').onclick=()=>{if(confirm('Excluir esta anotação?')){db.notes=db.notes.filter(n=>n.id!==current);current=null;save();render()}};
+function insertImage(file){if(!file||!file.type.startsWith('image/'))return;let reader=new FileReader();reader.onload=()=>{let img=document.createElement('img');img.src=reader.result;img.alt=file.name;$('body').focus();let sel=getSelection();if(sel.rangeCount&&$('body').contains(sel.anchorNode)){let r=sel.getRangeAt(0);r.deleteContents();r.insertNode(img);r.setStartAfter(img);r.collapse(true);sel.removeAllRanges();sel.addRange(r)}else $('body').append(img);update()};reader.readAsDataURL(file)}
+$('imageBtn').onclick=()=>$('images').click();$('images').onchange=e=>{[...e.target.files].forEach(insertImage);e.target.value=''};
+$('body').addEventListener('paste',e=>{let its=[...(e.clipboardData?.items||[])].filter(i=>i.type.startsWith('image/'));if(its.length){e.preventDefault();its.forEach(i=>insertImage(i.getAsFile()))}});
+$('export').onclick=()=>{let blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='backup-bloco-de-notas.json';a.click();URL.revokeObjectURL(a.href)};
+$('importBtn').onclick=()=>$('importFile').click();$('importFile').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let x=JSON.parse(await f.text());if(!Array.isArray(x.categories)||!Array.isArray(x.notes))throw Error();if(confirm('A importação substituirá as anotações atuais. Continuar?')){db=x;activeCat=db.categories[0]||'Geral';current=null;save();render()}}catch(err){alert('Não foi possível importar. Verifique se escolheu um backup válido.')}e.target.value=''};
+render();
+})();
+</script></body></html>
